@@ -1,0 +1,47 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.bbdog510.ncmtc'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.bbdog510.ncmtc'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+
+    signingConfigs {
+        main {
+            storeFile file('ncm-tc.jks')
+            storePassword 'ncmtc123'
+            keyAlias 'ncmtc'
+            keyPassword 'ncmtc123'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.main
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    // Xposed API 只在編譯時需要，執行時由 LSPosed 提供
+    compileOnly project(':xposed-stub')
+}
