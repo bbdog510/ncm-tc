@@ -17,16 +17,20 @@ import de.robv.android.xposed.IXposedHookLoadPackage;
 import de.robv.android.xposed.IXposedHookZygoteInit;
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
+import de.robv.android.xposed.XSharedPreferences;
 import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
 /**
- * 網易雲音樂 簡體 → 繁體。
- * 只改「顯示的文字內容」，不碰字體，所以會沿用系統（小米）字體。
+ * 文字與字體調整：依照模組設定頁的選擇，對每個 App 分別套用
+ *  - 簡體 → 繁體（只改文字內容）
+ *  - 強制使用系統字體
+ *  - 字體加粗一級
  */
 public class Hook implements IXposedHookZygoteInit, IXposedHookLoadPackage {
 
-    private static final String TARGET = "com.netease.cloudmusic";
+    static final String MODULE = "com.bbdog510.ncmtc";
+    private static final String NCM = "com.netease.cloudmusic";
     private static final String TAG = "[NCM-TC] ";
 
     private static String modulePath;
@@ -40,9 +44,31 @@ public class Hook implements IXposedHookZygoteInit, IXposedHookLoadPackage {
 
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lpparam) {
-        if (!TARGET.equals(lpparam.packageName) || installed) return;
+        String pkg = lpparam.packageName;
+        if (installed || pkg == null || "android".equals(pkg) || MODULE.equals(pkg)) return;
+
+        boolean s2t = NCM.equals(pkg); // 讀不到設定時，維持舊行為：只有網易雲轉繁體
+        boolean font = false;
+        boolean bold = false;
+        try {
+            XSharedPreferences sp = new XSharedPreferences(MODULE, "config");
+            sp.reload();
+            boolean configured = sp.getBoolean(pkg + ".cfg", false);
+            s2t = sp.getBoolean(pkg + ".s2t", NCM.equals(pkg) && !configured);
+            font = sp.getBoolean(pkg + ".font", false);
+            bold = sp.getBoolean(pkg + ".bold", false);
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + "讀取設定失敗：" + t);
+        }
+        if (!s2t && !font && !bold) return;
         installed = true;
 
+        XposedBridge.log(TAG + pkg + "（" + lpparam.processName + "）簡轉繁=" + s2t + " 系統字體=" + font + " 加粗=" + bold);
+        if (s2t) installTextHooks(lpparam);
+        if (font || bold) FontHook.install(font, bold);
+    }
+
+    private static void installTextHooks(XC_LoadPackage.LoadPackageParam lpparam) {
         try {
             Converter.init(modulePath);
         } catch (Throwable t) {
@@ -106,16 +132,16 @@ public class Hook implements IXposedHookZygoteInit, IXposedHookLoadPackage {
                     }
                 }));
 
-        XposedBridge.log(TAG + "已載入（" + lpparam.processName + "），成功安裝 " + ok + " 個 hook");
+        XposedBridge.log(TAG + "簡轉繁已載入，成功安裝 " + ok + " 個 hook");
     }
 
     // ------------------------------------------------------------------
 
-    private interface HookAction {
+    interface HookAction {
         void run() throws Throwable;
     }
 
-    private static int hook(HookAction a) {
+    static int hook(HookAction a) {
         try {
             a.run();
             return 1;
